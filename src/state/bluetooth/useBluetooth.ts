@@ -13,6 +13,12 @@ export type BluetoothApi = {
   available: boolean;
   status: BtStatus;
   connected: boolean;
+  /** Quem está conectado agora, seja qual for a tela aberta. */
+  active: Device | null;
+  /** O Bluetooth está reservado para o outro aparelho: só troca quando a pessoa pedir (`claim`). */
+  idle: boolean;
+  /** Passa o Bluetooth para o aparelho da tela aberta (o outro desconecta). */
+  claim: () => void;
   saved: BtSaved;
   /** Tenta ligar de novo (pede a permissão "Dispositivos próximos" se precisar). */
   retry: () => Promise<void>;
@@ -51,32 +57,39 @@ async function ensurePermission(): Promise<boolean> {
 }
 
 /**
- * Celular como teclado/controle Bluetooth da TV ou do PC (`device`; cada um com o seu aparelho salvo). Fica sempre pronto (sem botão de liga/desliga):
+ * Celular como teclado/controle Bluetooth da TV ou do PC (`device` = tela aberta; cada um com o seu aparelho salvo).
+ * O Android só segura um aparelho por vez: `target` é o dono da conexão, e abrir a outra tela não o derruba.
+ * Fica sempre pronto (sem botão de liga/desliga):
  * se o Wi-Fi cair, os comandos passam a ir pelo Bluetooth na hora. Se o Bluetooth do celular
  * estiver desligado, só avisa.
  */
 export function useBluetooth(device: Device): BluetoothApi {
   const [savedTv, setSavedTv, tvLoaded] = usePersisted<BtSaved>('bluetooth.v1', NONE);
   const [savedPc, setSavedPc, pcLoaded] = usePersisted<BtSaved>('bluetoothPc.v1', NONE);
-  const loaded = tvLoaded && pcLoaded;
+  const [target, setTarget, targetLoaded] = usePersisted<Device>('bluetoothTarget.v1', 'tv');
+  const loaded = tvLoaded && pcLoaded && targetLoaded;
   const saved = device === 'pc' ? savedPc : savedTv;
+  /** O aparelho que o app mantém conectado. */
+  const wanted = target === 'pc' ? savedPc : savedTv;
   const [status, setStatus] = useState<BtStatus>(() => TvBluetooth?.getStatus().status ?? 'off');
   const [host, setHost] = useState<string | null>(() => TvBluetooth?.getStatus().address ?? null);
-  // Só vale como conectado se for o aparelho escolhido (a TV pode se conectar sozinha no modo PC).
-  const rightHost = saved.address ? host === saved.address : device === 'tv' && host !== savedPc.address;
-  const connected = status === 'connected' && rightHost;
+  // Só vale como conectado se for o aparelho escolhido (a TV pode se conectar sozinha enquanto o dono é o PC).
+  const rightHost = wanted.address ? host === wanted.address : target === 'tv' && host !== savedPc.address;
+  const active = status === 'connected' && rightHost ? target : null;
+  const connected = active === device;
+  const idle = target !== device;
   const connectedRef = useRef(connected);
-  const deviceRef = useRef(device);
+  const targetRef = useRef(target);
   const [pairing, setPairing] = useState(false);
   const pairingRef = useRef(false);
   const statusRef = useRef(status);
-  const savedRef = useRef(saved);
+  const wantedRef = useRef(wanted);
   useEffect(() => {
     statusRef.current = status;
-    savedRef.current = saved;
+    wantedRef.current = wanted;
     connectedRef.current = connected;
-    deviceRef.current = device;
-  }, [status, saved, connected, device]);
+    targetRef.current = target;
+  }, [status, wanted, connected, target]);
 
   // Avisos do código nativo.
   useEffect(() => {
@@ -106,7 +119,7 @@ export function useBluetooth(device: Device): BluetoothApi {
         await TvBluetooth.connect(s.address);
         return;
       }
-      if (deviceRef.current === 'pc') return; // o PC é sempre escolhido pela pessoa
+      if (targetRef.current === 'pc') return; // o PC é sempre escolhido pela pessoa
       // Ainda sem TV escolhida: se só existe uma TV pareada no Bluetooth do celular, usa ela.
       const tvs = (await TvBluetooth.pairedDevices()).filter((d) => d.isTv);
       if (tvs.length === 1) {
@@ -119,13 +132,13 @@ export function useBluetooth(device: Device): BluetoothApi {
 
   // Ao abrir o app: já deixa o Bluetooth pronto.
   useEffect(() => {
-    if (loaded) bringUp(savedRef.current);
+    if (loaded) bringUp(wantedRef.current);
   }, [loaded, bringUp]);
 
-  // Trocou entre TV e PC (ou conectou um aparelho que não é o escolhido): solta um e chama o outro.
+  // O dono mudou (ou conectou um aparelho que não é o escolhido): solta um e chama o outro.
   const wrongHost = loaded && status === 'connected' && !rightHost && !pairing;
   useEffect(() => {
-    if (wrongHost) TvBluetooth?.disconnect().finally(() => bringUp(savedRef.current));
+    if (wrongHost) TvBluetooth?.disconnect().finally(() => bringUp(wantedRef.current));
   }, [wrongHost, bringUp]);
 
   // Vigia: enquanto não conectou, tenta de novo a cada 3 s.
@@ -136,7 +149,7 @@ export function useBluetooth(device: Device): BluetoothApi {
     if (!TvBluetooth || !loaded) return;
     if (status !== 'ready' && status !== 'off' && status !== 'bluetooth_off') return;
     const timer = setInterval(() => {
-      const s = savedRef.current;
+      const s = wantedRef.current;
       const st = statusRef.current;
       // Bluetooth do celular desligado: confere se a pessoa ligou (pela barra de notificações não há aviso).
       if (st === 'bluetooth_off') {
@@ -154,25 +167,34 @@ export function useBluetooth(device: Device): BluetoothApi {
       const st = statusRef.current;
       // Sem permissão: não pede de novo sozinho (o botão “Dar permissão” faz isso).
       if (st === 'no_permission' || st === 'connected' || st === 'connecting') return;
-      bringUp(savedRef.current);
+      bringUp(wantedRef.current);
     });
     return () => sub.remove();
   }, [bringUp]);
 
-  const retry = useCallback(() => bringUp(savedRef.current), [bringUp]);
+  const retry = useCallback(() => bringUp(wantedRef.current), [bringUp]);
+
+  const claim = useCallback(() => {
+    if (targetRef.current === device) return;
+    setTarget(device);
+    targetRef.current = device;
+    wantedRef.current = saved;
+    // Conectado no outro: quem solta e chama é o efeito do `wrongHost` (uma vez só).
+    if (statusRef.current !== 'connected') TvBluetooth?.disconnect().finally(() => bringUp(saved));
+  }, [bringUp, device, saved, setTarget]);
 
   const stopPairing = useCallback(() => {
     if (!pairingRef.current) return;
     pairingRef.current = false;
     setPairing(false);
-    bringUp(savedRef.current);
+    bringUp(wantedRef.current);
   }, [bringUp]);
 
   /** Solta o aparelho atual e para de chamá-lo, para o novo conseguir ler a "ficha" do teclado. */
   const startPairing = useCallback(() => {
     pairingRef.current = true;
     setPairing(true);
-    TvBluetooth?.disconnect().finally(() => bringUp(savedRef.current));
+    TvBluetooth?.disconnect().finally(() => bringUp(wantedRef.current));
   }, [bringUp]);
 
   // A pausa nunca fica ligada por esquecimento.
@@ -189,11 +211,14 @@ export function useBluetooth(device: Device): BluetoothApi {
       setPairing(false);
       const [setThis, setOther] = device === 'pc' ? [setSavedPc, setSavedTv] : [setSavedTv, setSavedPc];
       setThis(next);
+      setTarget(device);
+      targetRef.current = device;
+      wantedRef.current = next;
       // O mesmo aparelho não pode ser TV e PC ao mesmo tempo.
       setOther((o) => (o.address === d.address ? NONE : o));
       TvBluetooth?.disconnect().finally(() => bringUp(next));
     },
-    [bringUp, device, setSavedPc, setSavedTv]
+    [bringUp, device, setSavedPc, setSavedTv, setTarget]
   );
 
   const sendHid = useCallback((k: HidKey) => {
@@ -235,6 +260,9 @@ export function useBluetooth(device: Device): BluetoothApi {
       available: TvBluetooth != null,
       status,
       connected,
+      active,
+      idle,
+      claim,
       saved,
       retry,
       listPaired: () => TvBluetooth?.pairedDevices() ?? Promise.resolve([]),
@@ -255,6 +283,9 @@ export function useBluetooth(device: Device): BluetoothApi {
     [
       status,
       connected,
+      active,
+      idle,
+      claim,
       saved,
       retry,
       chooseDevice,

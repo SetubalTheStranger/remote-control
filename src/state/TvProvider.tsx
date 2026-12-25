@@ -47,6 +47,14 @@ type Ctx = {
   link: Link;
   /** Dá para mandar comandos agora (por Wi-Fi ou Bluetooth). */
   canControl: boolean;
+  /**
+   * O Bluetooth está com o outro aparelho (TV ou PC) e a tela aberta não tem conexão: chamar isto traz
+   * ele para cá. `null` quando não é o caso.
+   */
+  wake: (() => void) | null;
+  /** Mudo do PC. O PC não informa: é contado pelos toques no botão. */
+  pcMuted: boolean;
+  setPcMuted: React.Dispatch<React.SetStateAction<boolean>>;
   // Comandos
   volume: VolumeInfo | null;
   sendKey: (code: number, dir?: number) => void;
@@ -238,6 +246,23 @@ export function TvProvider({ children }: { children: React.ReactNode }) {
   const link: Link = device === 'tv' && state === 'connected' ? 'wifi' : bt.connected ? 'bluetooth' : null;
   const canControl = link !== null;
 
+  // Trocar de tela não derruba o outro aparelho; só o primeiro toque num botão daqui. Na TV, espera a
+  // primeira tentativa pelo Wi-Fi: se ele voltar, não precisa tirar o Bluetooth do PC.
+  const canWake =
+    !canControl && bt.idle && bt.saved.address !== null && !(device === 'tv' && state === 'connecting' && fails === 0);
+  const { claim } = bt;
+  const wake = useMemo(
+    () =>
+      canWake
+        ? () => {
+            claim();
+            if (device === 'tv') showNotice('Conectando à TV…'); // no PC, a faixa do topo já mostra
+          }
+        : null,
+    [canWake, claim, device, showNotice]
+  );
+  const [pcMuted, setPcMuted] = useState(false);
+
   /** Conexão Wi-Fi utilizável agora. */
   const wifi = useCallback(() => (deviceRef.current === 'tv' ? conn.current : null), []);
   /** Bluetooth utilizável agora (nulo se desconectado). */
@@ -325,6 +350,9 @@ export function TvProvider({ children }: { children: React.ReactNode }) {
       bluetooth: bt,
       link,
       canControl,
+      wake,
+      pcMuted,
+      setPcMuted,
       volume,
       sendKey,
       launchApp,
@@ -348,6 +376,8 @@ export function TvProvider({ children }: { children: React.ReactNode }) {
       bt,
       link,
       canControl,
+      wake,
+      pcMuted,
       open,
       disconnect,
       sendKey,

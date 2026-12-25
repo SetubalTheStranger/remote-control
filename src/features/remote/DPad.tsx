@@ -28,6 +28,8 @@ export function DPad() {
         <Corner
           size={cell}
           color={t.yellow}
+          litColor={t.red}
+          lit={volume?.muted}
           icon={volume?.muted ? 'volume-off' : 'volume-mute'}
           label={volume?.muted ? 'Sem som' : 'Mudo'}
           onPress={() => sendKey(KEY.MUTE)}
@@ -67,6 +69,8 @@ export function DPad() {
 function Corner({
   size,
   color,
+  litColor,
+  lit,
   icon,
   label,
   onPress,
@@ -74,6 +78,8 @@ function Corner({
 }: {
   size: number;
   color: string;
+  litColor?: string;
+  lit?: boolean;
   icon: IconName;
   label: string;
   onPress: () => void;
@@ -86,6 +92,8 @@ function Corner({
         width={inner}
         height={inner}
         color={color}
+        litColor={litColor}
+        lit={lit}
         stacked
         icon={icon}
         iconSize={inner * 0.36}

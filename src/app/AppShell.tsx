@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTv } from '../state/TvProvider';
 import { useTabBarHidden } from '../ui';
 import { useTheme } from '../theme';
-import { PcKeyboardScreen, PcMouseScreen } from '../features/pc/PcScreen';
+import { PcScreen } from '../features/pc/PcScreen';
 import { RemoteScreen } from '../features/remote/RemoteScreen';
 import { ChannelsScreen } from '../features/channels/ChannelsScreen';
 import { AppsScreen } from '../features/apps/AppsScreen';
@@ -26,10 +26,8 @@ export function AppShell() {
   const pc = device === 'pc';
   const barHidden = useTabBarHidden();
   const [openTab, setTabState] = useState<Tab>('remote');
-  // O modo PC é uma tela só (mouse ou teclado), sem abas.
+  // O modo PC é uma tela só (deitada), sem abas nem o topo da TV.
   const tab = pc ? 'remote' : openTab;
-  const [pcKeyboard, setPcKeyboard] = useState(false);
-  const showMouse = useCallback(() => setPcKeyboard(false), []);
   const [visited, setVisited] = useState<Record<Tab, boolean>>({
     remote: true,
     channels: false,
@@ -42,6 +40,7 @@ export function AppShell() {
   };
   const [intro, setIntro] = useState(true);
   const [connection, setConnection] = useState(false);
+  const openConnection = useCallback(() => setConnection(true), []);
 
   // Botão "voltar" do Android: de qualquer aba, volta para o Controle (no Controle, sai do app).
   useEffect(() => {
@@ -53,51 +52,49 @@ export function AppShell() {
     return () => sub.remove();
   }, [tab]);
 
-  if (pc && pcKeyboard)
-    return (
-      <View style={{ flex: 1, backgroundColor: t.bg }}>
-        <PcKeyboardScreen onMouse={showMouse} />
-        <Notice />
-      </View>
-    );
-
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top }}>
-      <StatusBar style={t.dark ? 'light' : 'dark'} />
-      <Header onOpenConnection={() => setConnection(true)} />
-      <DeviceSwitch />
-      {keyboard.open ? <TextBar key={keyboard.seq} /> : null}
-      <View style={{ flex: 1 }}>
-        {/* Abas já abertas continuam montadas (só escondidas): trocar de aba fica instantâneo. */}
-        <TabPane show={tab === 'remote'} visited={visited.remote}>
-          {pc ? <PcMouseScreen onKeyboard={() => setPcKeyboard(true)} /> : <RemoteScreen />}
-        </TabPane>
-        <TabPane show={tab === 'channels'} visited={visited.channels}>
-          <ChannelsScreen />
-        </TabPane>
-        <TabPane show={tab === 'apps'} visited={visited.apps}>
-          <AppsScreen />
-        </TabPane>
-        <TabPane show={tab === 'settings'} visited={visited.settings}>
-          <SettingsScreen onOpenConnection={() => setConnection(true)} />
-        </TabPane>
-        {/* Teclado aberto: escurece o resto (mas os botões continuam funcionando). */}
-        {keyboard.open ? (
-          <View
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: t.backdrop,
-              opacity: 0.55,
-            }}
-          />
-        ) : null}
-      </View>
-      {barHidden || pc ? null : <TabBar tab={tab} onChange={setTab} />}
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      {pc ? (
+        <PcScreen onOpenConnection={openConnection} />
+      ) : (
+        <View style={{ flex: 1, paddingTop: insets.top }}>
+          <StatusBar hidden={false} style={t.dark ? 'light' : 'dark'} />
+          <Header onOpenConnection={openConnection} />
+          <DeviceSwitch />
+          {keyboard.open ? <TextBar key={keyboard.seq} /> : null}
+          <View style={{ flex: 1 }}>
+            {/* Abas já abertas continuam montadas (só escondidas): trocar de aba fica instantâneo. */}
+            <TabPane show={tab === 'remote'} visited={visited.remote}>
+              <RemoteScreen />
+            </TabPane>
+            <TabPane show={tab === 'channels'} visited={visited.channels}>
+              <ChannelsScreen />
+            </TabPane>
+            <TabPane show={tab === 'apps'} visited={visited.apps}>
+              <AppsScreen />
+            </TabPane>
+            <TabPane show={tab === 'settings'} visited={visited.settings}>
+              <SettingsScreen onOpenConnection={openConnection} />
+            </TabPane>
+            {/* Teclado aberto: escurece o resto (mas os botões continuam funcionando). */}
+            {keyboard.open ? (
+              <View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  backgroundColor: t.backdrop,
+                  opacity: 0.55,
+                }}
+              />
+            ) : null}
+          </View>
+          {barHidden ? null : <TabBar tab={tab} onChange={setTab} />}
+        </View>
+      )}
       <Notice />
       <ConnectionScreen visible={connection} onClose={() => setConnection(false)} />
       {intro ? <Intro onDone={() => setIntro(false)} /> : null}

@@ -3,6 +3,7 @@ import { Animated, Pressable, StyleProp, ViewStyle, useAnimatedValue } from 'rea
 import * as Haptics from 'expo-haptics';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { shade, useTheme } from '../theme';
+import { FadeColor } from './FadeColor';
 import { Txt } from './Txt';
 
 export type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -12,6 +13,9 @@ export type ButtonProps = {
   label?: string;
   /** Cor de fundo (ex.: t.green). Sem cor = painel neutro. */
   color?: string;
+  /** Cor que aparece suavemente por cima enquanto `lit` (ex.: vermelho no mudo). */
+  litColor?: string;
+  lit?: boolean;
   height?: number;
   width?: number | `${number}%`;
   flex?: number;
@@ -40,6 +44,8 @@ export function Button({
   icon,
   label,
   color,
+  litColor,
+  lit = false,
   height = 64,
   width,
   flex,
@@ -68,7 +74,11 @@ export function Button({
   const fg = neutral ? t.text : t.onColor;
   const base = color ?? t.panel;
   // "Base" mais escura embaixo: dá a sensação de botão físico.
-  const lip = !neutral ? shade(base, -0.32) : t.dark ? shade(base, -0.35) : shade(base, -0.14);
+  const lip = !neutral
+    ? shade(lit && litColor ? litColor : base, -0.32)
+    : t.dark
+      ? shade(base, -0.35)
+      : shade(base, -0.14);
   const press = useAnimatedValue(0);
   const spring = (to: number) =>
     Animated.spring(press, { toValue: to, useNativeDriver: true, speed: 40, bounciness: to ? 0 : 8 }).start();
@@ -130,6 +140,7 @@ export function Button({
           paddingHorizontal: 10,
         })}
       >
+        {litColor ? <FadeColor color={litColor} on={lit} radius={radius} /> : null}
         {icon ? <MaterialCommunityIcons name={icon} size={iconSize ?? Math.min(height * 0.45, 34)} color={fg} /> : null}
         {label ? (
           <Txt

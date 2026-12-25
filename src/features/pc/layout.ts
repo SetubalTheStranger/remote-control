@@ -1,22 +1,23 @@
 import type { IconName } from '../../ui';
+import type { Device } from '../../types';
 import type { HidKey } from '../../core/bluetooth/hidKeys';
 import { MOD, PC, strokeFor } from '../../core/bluetooth/pcKeys';
 
-/** O que acontece ao encostar numa área da superfície do modo PC. */
+/** O que acontece ao tocar numa área da superfície do modo PC. */
 export type Action =
   | { type: 'key'; key: HidKey; repeat?: boolean; letter?: boolean }
   | { type: 'mod'; bit: number }
-  | { type: 'altTab' }
   | { type: 'symbols' }
   | { type: 'click'; button: number }
-  | { type: 'go'; to: 'mouse' | 'keyboard' }
   | { type: 'pad' }
-  | { type: 'scroll' };
+  | { type: 'scroll'; dir: 1 | -1 }
+  | { type: 'device'; to: Device }
+  | { type: 'connection' };
 
 export type ZoneColor =
   'neutral' | 'panel' | 'purple' | 'blue' | 'pink' | 'green' | 'red' | 'orange' | 'teal' | 'yellow' | 'slate';
 
-/** Uma área da tela (tecla, botão, touchpad), em dp a partir do canto da superfície. */
+/** Uma área da tela (tecla, botão, touchpad), em dp a partir do canto da página. */
 export type Zone = {
   id: string;
   x: number;
@@ -30,6 +31,13 @@ export type Zone = {
   /** Ícone em cima e texto embaixo. */
   stacked?: boolean;
   font?: number;
+  /** Tecla colada nas vizinhas (teclado). Sem isso, botão arredondado como os da TV. */
+  flat?: boolean;
+  /** Tecla de escrever: vale onde o dedo encostou, mesmo que escorregue. */
+  char?: boolean;
+  /** Segurar envia esta outra tecla; `hint` é o que aparece no canto. */
+  hold?: HidKey;
+  hint?: string;
   /** Nome para o leitor de tela, quando o rótulo não basta. */
   a11y?: string;
 };
@@ -62,181 +70,229 @@ const key = (id: string, k: HidKey, color: ZoneColor, extra: Partial<Cell> = {},
   ...extra,
 });
 
+/** Ícone em cima, nome embaixo. */
+const named = (icon: IconName, label: string, a11y?: string): Partial<Cell> => ({
+  icon,
+  label,
+  stacked: true,
+  font: 12,
+  a11y,
+});
+
+// ---------- O que aparece nas duas páginas (cada cor tem um significado, igual na TV) ----------
+
+const menu = key('menu', PC.MENU, 'purple', named('apps', 'Menu', 'Menu do PC'));
+const back = key('pageBack', PC.PAGE_BACK, 'orange', named('arrow-left', 'Voltar', 'Voltar a página'));
+const scrollUp: Cell = {
+  id: 'scrollUp',
+  icon: 'mouse-move-up',
+  color: 'teal',
+  a11y: 'Rolar para cima',
+  action: { type: 'scroll', dir: 1 },
+};
+const scrollDown: Cell = {
+  id: 'scrollDown',
+  icon: 'mouse-move-down',
+  color: 'teal',
+  a11y: 'Rolar para baixo',
+  action: { type: 'scroll', dir: -1 },
+};
+const rightClick: Cell = {
+  id: 'right',
+  label: 'Direito',
+  color: 'pink',
+  font: 16,
+  a11y: 'Clique direito',
+  action: { type: 'click', button: 2 },
+};
+const touchpad: Cell = { id: 'pad', color: 'panel', action: { type: 'pad' }, a11y: 'Touchpad' };
+
+// ---------- Página 1: mouse ----------
+
+/** Mouse: TV | PC e conexão em cima, touchpad no meio, botões nas laterais. */
+export function mouseLayout(w: number, h: number): Zone[] {
+  const gap = 8;
+  const m = 8;
+  const top = Math.max(40, Math.min(48, h * 0.12));
+  const side = Math.max(150, Math.min(210, w * 0.22));
+  const body = { y: m + top + gap, h: h - m * 2 - top - gap };
+  const rightX = w - m - side;
+  const padX = m + side + gap;
+  const seg = Math.max(210, side + 50);
+  const right = { x: rightX, w: side };
+  const line = (body.h - gap * 3) / 4;
+  const at = (i: number) => ({ y: body.y + i * (line + gap), h: line });
+
+  return [
+    ...row({ x: m, y: m, w: seg, h: top }, 0, [
+      { id: 'tv', label: 'TV', icon: 'television', color: 'panel', font: 16, action: { type: 'device', to: 'tv' } },
+      { id: 'pc', label: 'PC', icon: 'laptop', color: 'blue', font: 16, action: { type: 'device', to: 'pc' } },
+    ]),
+    {
+      id: 'connection',
+      color: 'blue',
+      action: { type: 'connection' },
+      x: m + seg + gap,
+      y: m,
+      w: w - m * 2 - seg - gap,
+      h: top,
+    },
+    ...rows({ x: m, w: side, ...body }, gap, [
+      [menu, key('full', PC.F11, 'slate', named('fullscreen', 'Tela cheia'))],
+      [back, key('esc', PC.ESC, 'slate', named('keyboard-esc', 'Esc'))],
+      [
+        key('copy', PC.COPY, 'slate', named('content-copy', 'Copiar')),
+        key('paste', PC.PASTE, 'slate', named('content-paste', 'Colar')),
+      ],
+      [
+        key('newTab', PC.NEW_TAB, 'slate', named('tab-plus', 'Nova aba')),
+        key('closeTab', PC.CLOSE_TAB, 'red', named('tab-remove', 'Fechar aba')),
+      ],
+    ]),
+    { ...touchpad, x: padX, w: rightX - gap - padX, ...body },
+    ...row({ ...right, ...at(0) }, gap, [scrollUp, scrollDown]),
+    ...row({ ...right, ...at(1) }, gap, [rightClick]),
+    ...row({ ...right, ...at(2) }, gap, [
+      key('rewind', PC.LEFT, 'blue', { icon: 'rewind', a11y: 'Voltar o vídeo' }, true),
+      key('forward', PC.RIGHT, 'blue', { icon: 'fast-forward', a11y: 'Avançar o vídeo' }, true),
+    ]),
+    ...row({ ...right, ...at(3) }, gap, [
+      key('play', PC.PLAY_PAUSE, 'green', { icon: 'play', a11y: 'Tocar ou pausar' }),
+      key('mute', PC.MUTE, 'yellow', named('volume-high', 'Som', 'Ligar ou desligar o som')),
+    ]),
+  ];
+}
+
+// ---------- Página 2: teclado ----------
+
 const VOWELS = 'aeiou';
-/** Letras, números e símbolos: vogais em amarelo e números em roxo, para achar mais rápido. */
+/** Segurar a tecla escreve este outro símbolo. */
+const HOLD: Record<string, string> = {
+  '1': '!',
+  '2': '@',
+  '3': '#',
+  '4': '$',
+  '5': '%',
+  '6': '¨',
+  '7': '&',
+  '8': '*',
+  '9': '(',
+  '0': ')',
+  q: '/',
+  c: 'ç',
+  h: '-',
+  j: '_',
+  k: '=',
+  l: '+',
+  b: '"',
+  n: "'",
+  ',': ';',
+  '.': ':',
+  '´': '`',
+  '~': '^',
+};
+
+/** Letras, números e símbolos. As vogais ficam em amarelo, para achar mais rápido. */
 const chars = (text: string): Cell[] =>
   Array.from(text).map((c) => {
-    const letter = /[a-zç]/.test(c);
-    const color = VOWELS.includes(c) ? 'yellow' : /\d/.test(c) ? 'purple' : 'neutral';
-    return { id: `c${c}`, label: c, color, action: { type: 'key', key: strokeFor(c), letter } };
+    const hint = HOLD[c];
+    return {
+      id: `c${c}`,
+      label: c,
+      char: true,
+      color: VOWELS.includes(c) ? 'yellow' : 'neutral',
+      action: { type: 'key', key: strokeFor(c), letter: /[a-z]/.test(c) },
+      hint,
+      hold: hint ? strokeFor(hint) : undefined,
+    };
   });
 
-const mod = (label: string, bit: number, extra: Partial<Cell> = {}): Cell => ({
+const accent = (c: string): Cell => ({ ...chars(c)[0], color: 'slate', a11y: `Acento ${c}` });
+
+const mod = (label: string, bit: number): Cell => ({
   id: `m${bit}`,
   label,
   color: 'slate',
-  font: 13,
+  font: 14,
   action: { type: 'mod', bit },
-  ...extra,
 });
 
-const click = (label: string, button: number, flex = 1): Cell => ({
-  id: `b${button}`,
-  label,
-  color: 'pink',
-  flex,
-  font: 17,
-  a11y: `Clique ${label.toLowerCase()}`,
-  action: { type: 'click', button },
-});
+/** Tecla de PC só com o nome (Home, F5…). */
+const fn = (label: string, k: HidKey, repeat = false): Cell => key(label, k, 'slate', { label, font: 13 }, repeat);
 
-const altTab = (label: string, extra: Partial<Cell> = {}): Cell => ({
-  id: 'altTab',
-  label,
-  icon: 'window-restore',
-  stacked: true,
-  color: 'purple',
-  a11y: 'Trocar de janela (segure para ver a lista)',
-  action: { type: 'altTab' },
-  ...extra,
-});
-
-/** Touchpad com a faixa de rolar na borda direita. */
-function pad(box: Box, strip: number): Zone[] {
-  return [
-    { id: 'pad', color: 'panel', action: { type: 'pad' }, a11y: 'Touchpad', ...box },
-    {
-      id: 'scroll',
-      color: 'neutral',
-      action: { type: 'scroll' },
-      a11y: 'Rolar a página',
-      x: box.x + box.w - strip - 8,
-      y: box.y + 12,
-      w: strip,
-      h: box.h - 24,
-    },
-  ];
-}
-
-/** Tela do mouse (em pé): botões em cima, touchpad no meio, cliques embaixo. */
-export function mouseLayout(w: number, h: number): Zone[] {
-  const gap = 10;
-  const btn = Math.max(54, Math.min(70, h * 0.11));
-  const clicks = Math.max(64, Math.min(92, h * 0.15));
-  const top = { stacked: true, font: 13 } as const;
-  const padTop = (btn + gap) * 2 + 2;
-  return [
-    ...rows({ x: 0, y: 0, w, h: btn * 2 + gap }, gap, [
-      [
-        {
-          id: 'go',
-          label: 'Teclado',
-          icon: 'keyboard-outline',
-          color: 'purple',
-          action: { type: 'go', to: 'keyboard' },
-          ...top,
-        },
-        key('menu', PC.MENU, 'purple', { label: 'Menu', icon: 'apps', a11y: 'Menu do PC', ...top }),
-        altTab('Janelas', top),
-        key('esc', PC.ESC, 'orange', { label: 'Esc', icon: 'keyboard-esc', ...top }),
-      ],
-      [
-        key('back10', PC.LEFT, 'teal', { label: '-10s', icon: 'rewind', a11y: 'Voltar o vídeo', ...top }, true),
-        key('play', PC.PLAY_PAUSE, 'green', { label: 'Play', icon: 'play-pause', a11y: 'Tocar ou pausar', ...top }),
-        key('fwd10', PC.RIGHT, 'teal', { label: '+10s', icon: 'fast-forward', a11y: 'Avançar o vídeo', ...top }, true),
-        key('mute', PC.MUTE, 'yellow', { label: 'Mudo', icon: 'volume-mute', ...top }),
-      ],
-    ]),
-    ...pad({ x: 0, y: padTop, w, h: h - padTop - clicks - 12 }, 40),
-    ...row({ x: 0, y: h - clicks, w, h: clicks }, 12, [click('Esquerdo', 1), click('Direito', 2)]),
-  ];
-}
-
-/** Tela do teclado (deitada): teclado dividido nas laterais e o mouse no meio. */
+/** Teclado dividido nas laterais, com o mouse no meio. Teclas coladas: a tela inteira aproveitada. */
 export function keyboardLayout(w: number, h: number, symbols: boolean): Zone[] {
-  const gap = 5;
-  const col = 10;
-  const side = w * 0.302;
-  const mid = w - (side + col) * 2;
-  const top = h * 0.152;
-  const body = { y: top + 8, h: h - top - 8 };
-  const midX = side + col;
-  const rightX = midX + mid + col;
-  const arrows = h * 0.146;
-  const small = { font: 14 } as const;
-  const shift = mod('Shift', MOD.SHIFT, { id: 'shift', label: undefined, icon: 'arrow-up-bold', a11y: 'Shift' });
-  const accents = symbols ? ['`', '^'] : ['´', '~'];
+  const side = w * 0.31;
+  const mid = w - side * 2;
+  const rightX = side + mid;
+  const line = h / 6;
+  const left = { x: 0, w: side };
+  const right = { x: rightX, w: side };
+  const top = { y: 0, h: line };
+  const body = { y: line, h: line * 5 };
+  const click = mid * 0.4;
+  const shift: Cell = {
+    id: 'shift',
+    icon: 'arrow-up-bold',
+    color: 'slate',
+    a11y: 'Shift',
+    action: { type: 'mod', bit: MOD.SHIFT },
+  };
+  const backspace = key('backspace', PC.BACKSPACE, 'red', { icon: 'backspace', a11y: 'Apagar' }, true);
 
-  return [
-    ...row({ x: 0, y: 0, w: side, h: top }, 6, [
-      click('Esquerdo', 1, 2),
-      key('menu', PC.MENU, 'purple', { label: 'Menu', icon: 'apps', stacked: true, font: 12, a11y: 'Menu do PC' }),
+  const zones: Zone[] = [
+    ...row({ ...left, ...top }, 0, [
+      menu,
+      key('esc', PC.ESC, 'slate', { label: 'Esc', font: 15 }),
+      key('tab', PC.TAB, 'slate', { label: 'Tab', font: 15 }, true),
+      key('delete', PC.DELETE, 'red', { label: 'Del', font: 15 }, true),
     ]),
-    ...row({ x: midX, y: 0, w: mid, h: top }, 6, [
-      key('esc', PC.ESC, 'orange', { label: 'Esc', ...small }),
-      {
-        id: 'go',
-        label: 'Mouse',
-        icon: 'mouse',
-        color: 'purple',
-        flex: 1.3,
-        action: { type: 'go', to: 'mouse' },
-        ...small,
-      },
-      key('tab', PC.TAB, 'slate', { label: 'Tab', ...small }, true),
-    ]),
-    ...row({ x: rightX, y: 0, w: side, h: top }, 6, [
-      key('pageBack', PC.PAGE_BACK, 'teal', {
-        label: 'Voltar',
-        icon: 'arrow-left-bold',
-        stacked: true,
-        font: 12,
-        a11y: 'Voltar a página',
-      }),
-      click('Direito', 2, 2),
-    ]),
-    ...rows({ x: 0, w: side, ...body }, gap, [
+    ...row({ ...right, ...top }, 0, [back, { ...scrollUp, flex: 2 }, { ...scrollDown, flex: 2 }]),
+    ...rows({ ...left, ...body }, 0, [
       chars('12345'),
-      chars(symbols ? '!@#$%' : 'qwert'),
-      chars(symbols ? '&*()_' : 'asdfg'),
-      [shift, ...chars(symbols ? '-+=/' : 'zxcv')],
+      chars(symbols ? '[]{}\\' : 'qwert'),
+      chars(symbols ? '<>|/?' : 'asdfg'),
+      [shift, ...chars(symbols ? '"\';:' : 'zxcv')],
       [
         mod('Ctrl', MOD.CTRL),
         mod('Alt', MOD.ALT),
         {
           id: 'symbols',
           label: symbols ? 'abc' : '?#',
+          hint: symbols ? undefined : '?',
           color: 'slate',
-          font: 13,
+          font: 15,
           action: { type: 'symbols' },
-          a11y: 'Símbolos',
+          a11y: symbols ? 'Letras' : 'Símbolos',
         },
-        key('space', PC.SPACE, 'neutral', { label: 'espaço', flex: 2.1, font: 13 }, true),
+        key('space', PC.SPACE, 'neutral', { label: 'espaço', flex: 2, font: 14, char: true }, true),
       ],
     ]),
-    ...pad({ x: midX, y: body.y, w: mid, h: body.h - arrows - 6 }, 38),
-    ...row({ x: midX, y: h - arrows, w: mid, h: arrows }, 6, [
+    { ...touchpad, x: side, y: 0, w: mid, h: line * 5 },
+    { ...rightClick, x: side + mid - click, y: line * 4, w: click, h: line },
+    ...row({ x: side, w: mid, y: line * 5, h: line }, 0, [
       key('left', PC.LEFT, 'blue', { icon: 'chevron-left', a11y: 'Esquerda' }, true),
       key('up', PC.UP, 'blue', { icon: 'chevron-up', a11y: 'Cima' }, true),
       key('down', PC.DOWN, 'blue', { icon: 'chevron-down', a11y: 'Baixo' }, true),
-      key('right', PC.RIGHT, 'blue', { icon: 'chevron-right', a11y: 'Direita' }, true),
+      key('rightKey', PC.RIGHT, 'blue', { icon: 'chevron-right', a11y: 'Direita' }, true),
     ]),
-    ...rows({ x: rightX, w: side, ...body }, gap, [
+    ...rows({ ...right, ...body }, 0, [
       chars('67890'),
-      chars(symbols ? '?"\':;' : 'yuiop'),
-      chars(symbols ? '[]{}\\' : 'hjklç'),
-      [
-        ...(symbols
-          ? [...chars('<>|'), key('delete', PC.DELETE, 'neutral', { label: 'Del', font: 13 }, true)]
-          : chars('bnm,')),
-        key('backspace', PC.BACKSPACE, 'red', { icon: 'backspace', a11y: 'Apagar' }, true),
-      ],
-      [
-        altTab('Alt+Tab', { flex: 1.5, font: 11 }),
-        ...accents.map((c): Cell => key(`a${c}`, strokeFor(c), 'teal', { label: c, flex: 0.75, a11y: `Acento ${c}` })),
-        { ...chars('.')[0], flex: 0.75 },
-        key('enter', PC.ENTER, 'green', { label: 'Enter', flex: 1.5, font: 15 }),
-      ],
+      symbols
+        ? [
+            fn('Home', PC.HOME),
+            fn('End', PC.END),
+            fn('PgUp', PC.PAGE_UP, true),
+            fn('PgDn', PC.PAGE_DOWN, true),
+            fn('Print', PC.PRINT),
+          ]
+        : chars('yuiop'),
+      [...chars(symbols ? '-_=+' : 'hjkl'), backspace],
+      symbols
+        ? [fn('F2', PC.F2), fn('F4', PC.F4), fn('F5', PC.F5), fn('F11', PC.F11), fn('F12', PC.F12)]
+        : chars('bnm,.'),
+      [accent('´'), accent('~'), key('enter', PC.ENTER, 'green', { label: 'Enter', flex: 3, font: 17 })],
     ]),
   ];
+  return zones.map((z) => ({ ...z, flat: true }));
 }

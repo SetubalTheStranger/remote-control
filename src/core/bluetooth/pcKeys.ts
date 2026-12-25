@@ -20,7 +20,20 @@ export const PC = {
   LEFT: { kb: 0x50 },
   RIGHT: { kb: 0x4f },
   PAGE_BACK: { kb: 0x50, mod: MOD.ALT }, // Alt + ←: volta a página do navegador
-  ALT_TAB: { kb: 0x2b, mod: MOD.ALT },
+  COPY: { kb: 0x06, mod: MOD.CTRL },
+  PASTE: { kb: 0x19, mod: MOD.CTRL },
+  NEW_TAB: { kb: 0x17, mod: MOD.CTRL },
+  CLOSE_TAB: { kb: 0x1a, mod: MOD.CTRL },
+  HOME: { kb: 0x4a },
+  END: { kb: 0x4d },
+  PAGE_UP: { kb: 0x4b },
+  PAGE_DOWN: { kb: 0x4e },
+  PRINT: { kb: 0x46 },
+  F2: { kb: 0x3b },
+  F4: { kb: 0x3d },
+  F5: { kb: 0x3e },
+  F11: { kb: 0x44 }, // tela cheia do navegador
+  F12: { kb: 0x45 },
   MUTE: { cc: 0xe2 },
   PLAY_PAUSE: { cc: 0xcd },
 } as const satisfies Record<string, HidKey>;
@@ -36,6 +49,7 @@ const SYMBOLS: Record<string, Stroke> = {
   '#': { kb: 0x20, mod: S },
   $: { kb: 0x21, mod: S },
   '%': { kb: 0x22, mod: S },
+  '¨': { kb: 0x23, mod: S }, // tecla morta
   '&': { kb: 0x24, mod: S },
   '*': { kb: 0x25, mod: S },
   '(': { kb: 0x26, mod: S },
@@ -74,4 +88,21 @@ export function strokeFor(c: string): Stroke {
   const s = SYMBOLS[c];
   if (!s) throw new Error(`Sem tecla para "${c}"`);
   return s;
+}
+
+const TYPED = new Map<string, string>(Object.entries(SYMBOLS).map(([c, k]) => [`${k.kb}:${k.mod ?? 0}`, c]));
+
+/** O contrário de `strokeFor`: o que esta tecla escreve no PC, ou `null` se não escreve nada. */
+export function charFor({ kb, mod = 0 }: Stroke): string | null {
+  if (mod & ~(MOD.SHIFT | MOD.ALT_GR)) return null; // atalho (Ctrl+C…)
+  if (kb === PC.SPACE.kb) return ' ';
+  if (kb >= 0x04 && kb <= 0x1d && !(mod & MOD.ALT_GR)) {
+    const c = String.fromCharCode(97 + kb - 0x04);
+    return mod & MOD.SHIFT ? c.toUpperCase() : c;
+  }
+  if (kb >= 0x1e && kb <= 0x27 && !mod) return String((kb - 0x1d) % 10);
+  const c = TYPED.get(`${kb}:${mod}`);
+  if (c) return c;
+  // Shift + tecla que não tem símbolo próprio: ç → Ç; o resto fica como é.
+  return TYPED.get(`${kb}:${mod & ~MOD.SHIFT}`)?.toUpperCase() ?? null;
 }

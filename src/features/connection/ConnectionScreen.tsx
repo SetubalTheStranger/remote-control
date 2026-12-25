@@ -255,7 +255,7 @@ function BluetoothPart({ onPair }: { onPair: () => void }) {
         <ListGroup>
           <ListRow
             icon={pc ? 'laptop' : 'television'}
-            color={bt.connected ? t.green : t.yellow}
+            color={bt.connected ? t.green : bt.idle ? t.slate : t.yellow}
             title={saved.name ?? saved.address}
             value={info.short}
             onPress={() => setChanging((v) => !v)}
@@ -264,6 +264,10 @@ function BluetoothPart({ onPair }: { onPair: () => void }) {
             }
           />
         </ListGroup>
+      ) : null}
+
+      {bt.idle && saved.address ? (
+        <ActionButton large variant="primary" label={pc ? 'Usar o PC agora' : 'Usar a TV agora'} onPress={bt.claim} />
       ) : null}
 
       {choosing ? (

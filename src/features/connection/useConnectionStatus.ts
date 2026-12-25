@@ -21,7 +21,7 @@ type Overall = { title: string; sub: string; color: string; icon: IconName };
  */
 export function useConnectionStatus() {
   const t = useTheme();
-  const { state, activeTv, netProblem, fails, lastError, link, bluetooth: bt, device } = useTv();
+  const { state, activeTv, netProblem, fails, lastError, link, bluetooth: bt, device, wake } = useTv();
   const pc = device === 'pc';
   const the = pc ? 'o PC' : 'a TV';
 
@@ -62,20 +62,28 @@ export function useConnectionStatus() {
             ? { short: 'Sem suporte', detail: 'Este celular não permite virar controle Bluetooth.', tone: 'off' }
             : !bt.saved.address
               ? { short: pc ? 'Escolha o PC' : 'Escolha a TV', detail: `Escolha ${the} na lista abaixo.`, tone: 'warn' }
-              : {
-                  short: 'Conectando…',
-                  detail: `Procurando ${bt.saved.name ?? the}… Precisa estar ligad${pc ? 'o' : 'a'} e por perto.`,
-                  tone: 'busy',
-                };
+              : bt.idle
+                ? {
+                    short: 'Em espera',
+                    detail: `O Bluetooth está com ${pc ? 'a TV' : 'o PC'}. Toque em “Usar agora” para trocar.`,
+                    tone: 'off',
+                  }
+                : {
+                    short: 'Conectando…',
+                    detail: `Procurando ${bt.saved.name ?? the}… Precisa estar ligad${pc ? 'o' : 'a'} e por perto.`,
+                    tone: 'busy',
+                  };
 
   // ---- Resumo (topo) ----
   const wifiDown = netProblem === 'off' || netProblem === 'cellular';
   const btDown = btInfo.tone === 'off' || btInfo.tone === 'warn';
   const pcOverall: Overall = bt.connected
     ? { title: 'PC conectado', sub: bt.saved.name ?? 'Bluetooth', color: t.blue, icon: 'laptop' }
-    : btInfo.tone === 'busy'
-      ? { title: 'Conectando ao PC…', sub: bt.saved.name ?? 'Bluetooth', color: t.yellow, icon: 'progress-clock' }
-      : { title: 'PC sem conexão', sub: btInfo.detail, color: t.orange, icon: 'link-variant-off' };
+    : wake
+      ? { title: 'PC desconectado', sub: 'Toque no touchpad para usar', color: t.slate, icon: 'laptop' }
+      : btInfo.tone === 'busy'
+        ? { title: 'Conectando ao PC…', sub: bt.saved.name ?? 'Bluetooth', color: t.yellow, icon: 'progress-clock' }
+        : { title: 'PC sem conexão', sub: btInfo.detail, color: t.orange, icon: 'link-variant-off' };
   const tvOverall: Overall =
     link === 'wifi'
       ? { title: 'Conectado pelo Wi-Fi', sub: activeTv?.name ?? 'TV', color: t.green, icon: 'wifi' }
@@ -83,11 +91,13 @@ export function useConnectionStatus() {
         ? { title: 'Conectado pelo Bluetooth', sub: bt.saved.name ?? 'TV', color: t.blue, icon: 'bluetooth' }
         : wifiDown && s === 'bluetooth_off'
           ? { title: 'Sem conexão', sub: 'Ligue o Wi-Fi ou o Bluetooth', color: t.orange, icon: 'link-variant-off' }
-          : wifi.tone === 'busy' || btInfo.tone === 'busy'
-            ? { title: 'Conectando…', sub: 'Toque para ver os detalhes', color: t.yellow, icon: 'progress-clock' }
-            : wifiDown && btDown
-              ? { title: 'Sem conexão', sub: btInfo.detail, color: t.orange, icon: 'link-variant-off' }
-              : { title: 'Sem conexão', sub: 'Toque para conectar', color: t.gray, icon: 'link-variant-off' };
+          : wake
+            ? { title: 'Sem conexão', sub: 'Aperte um botão', color: t.slate, icon: 'television' }
+            : wifi.tone === 'busy' || btInfo.tone === 'busy'
+              ? { title: 'Conectando…', sub: 'Toque para ver os detalhes', color: t.yellow, icon: 'progress-clock' }
+              : wifiDown && btDown
+                ? { title: 'Sem conexão', sub: btInfo.detail, color: t.orange, icon: 'link-variant-off' }
+                : { title: 'Sem conexão', sub: 'Toque para conectar', color: t.gray, icon: 'link-variant-off' };
 
   return { wifi, bt: btInfo, overall: pc ? pcOverall : tvOverall, stuck };
 }

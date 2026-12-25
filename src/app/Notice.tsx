@@ -37,7 +37,7 @@ export function Notice() {
         left: 16,
         right: 16,
         // Acima da barra de abas flutuante.
-        bottom: Math.max(insets.bottom, 8) + 96,
+        bottom: Math.max(insets.bottom, 8) + (device === 'pc' ? 8 : 96),
         opacity: show,
         transform: [{ translateY: show.interpolate({ inputRange: [0, 1], outputRange: [30, 0] }) }],
         backgroundColor: t.accent,
