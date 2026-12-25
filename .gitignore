@@ -1,0 +1,49 @@
+# Dependências
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Pastas nativas geradas (o projeto usa prebuild/EAS)
+/android/
+/ios/
+
+# Builds
+*.apk
+*.aab
+*.ipa
+
+# Segredos e credenciais — nunca suba isso
+.env
+.env*.local
+.env.*
+!.env.example
+credentials.json
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
+google-services.json
+
+# Logs e temporários
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.log
+.DS_Store
+*.tsbuildinfo
+.metro-health-check*
+
+# Arquivos locais de apoio
+codigo.txt
+projeto.txt
+aplicar*.sh
+
+# Configurações locais do Claude Code
+.claude/

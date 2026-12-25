@@ -1,0 +1,48 @@
+# Modo Bluetooth
+
+Reserva para quando o Wi-Fi não funciona (roteador fora, TV resetada, outra rede). O celular se apresenta para a TV como um **teclado/controle Bluetooth comum** (perfil HID Device, Android 9+). A TV não precisa de app nenhum.
+
+## Como funciona
+
+```
+Botão → TvProvider.sendKey → (sem Wi-Fi) useBluetooth.sendKey → hidKeys (tecla Android → código HID)
+      → módulo nativo TvBluetooth (Kotlin) → BluetoothHidDevice.sendReport → TV
+```
+
+- **Sempre automático:** o Bluetooth fica pronto o tempo todo. Com o Wi-Fi conectado, os comandos vão por ele (tem mais recursos); se o Wi-Fi cair, passam para o Bluetooth na hora. Se o Bluetooth do celular estiver desligado, o app só avisa.
+- A tela **Conexão** (toque no topo) mostra Wi-Fi e Bluetooth juntos, com a lista de TVs de cada um.
+- Código nativo em `modules/tv-bluetooth/` (módulo local do Expo, descoberto sozinho pelo autolinking).
+  - `HidDescriptor.kt`: "ficha técnica" do aparelho — relatório 1 = teclado, relatório 2 = teclas de controle (Consumer Control).
+  - `HidController.kt`: registra o celular como teclado, conecta na TV e envia as teclas (apertar → 40 ms → soltar).
+  - `TvBluetoothModule.kt`: ponte para o JavaScript (funções e o evento `onStatus`).
+- `src/core/bluetooth/hidKeys.ts`: tradução das teclas e do texto (layout americano; acentos são removidos).
+- `src/state/bluetooth/useBluetooth.ts`: estado, permissão, religar ao abrir o app.
+
+## Teclas
+
+| Botão do app                | Código HID                                 |
+| --------------------------- | ------------------------------------------ |
+| Setas                       | teclado 0x52 / 0x51 / 0x50 / 0x4F          |
+| OK                          | teclado Enter (0x28)                       |
+| Números                     | teclado 0x1E–0x27                          |
+| Início / Voltar             | controle 0x223 (AC Home) / 0x224 (AC Back) |
+| Volume + / − / Mudo         | controle 0xE9 / 0xEA / 0xE2                |
+| Desligar                    | controle 0x30 (Power)                      |
+| Play/Pause, voltar, avançar | controle 0xCD / 0xB4 / 0xB3                |
+| Menu, Buscar                | controle 0x40 / 0x221                      |
+| CH+ / CH−, TV               | controle 0x9C / 0x9D, 0x89                 |
+
+Sem equivalente (avisa na tela): Ajustes da TV e Apps abertos. Abrir apps por link e ler o volume só existem no Wi-Fi.
+
+## Limitações
+
+- O fabricante do celular pode ter desligado o perfil HID Device (acontece em alguns Xiaomi, Motorola, OnePlus…). O app detecta e avisa.
+- Ligar a TV pelo Bluetooth depende do modelo; desligar costuma funcionar.
+- Texto: teclado americano, sem acentos nem ç.
+- Enquanto o modo está ligado, o próprio celular não usa teclados Bluetooth externos.
+
+## Parear (uma vez)
+
+1. Na TV: Configurações → Controles remotos e acessórios → Adicionar acessório.
+2. No app: Configurações → Bluetooth → ligar → "Deixar visível". Escolher o celular na TV e confirmar o código.
+3. "Escolher TV" e selecionar a TV.

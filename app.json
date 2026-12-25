@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Tevê",
+    "slug": "controle-tcl",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["android"],
+    "android": {
+      "package": "com.victor.controletcl",
+      "permissions": ["INTERNET", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE", "CHANGE_WIFI_MULTICAST_STATE"],
+      "adaptiveIcon": {
+        "backgroundColor": "#5B7CF0",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "extra": {
+      "eas": {
+        "projectId": "f5661714-6c68-4ac8-aa1f-75bdcf9af037"
+      }
+    },
+    "plugins": [
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#E6EAF4",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#121316"
+          }
+        }
+      ]
+    ],
+    "backgroundColor": "#121316"
+  }
+}
