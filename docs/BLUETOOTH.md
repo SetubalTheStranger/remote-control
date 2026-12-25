@@ -46,3 +46,12 @@ Sem equivalente (avisa na tela): Ajustes da TV e Apps abertos. Abrir apps por li
 1. Na TV: Configurações → Controles remotos e acessórios → Adicionar acessório.
 2. No app: Configurações → Bluetooth → ligar → "Deixar visível". Escolher o celular na TV e confirmar o código.
 3. "Escolher TV" e selecionar a TV.
+
+## Modo PC (Windows e Linux)
+
+O botão **TV | PC** (`device` no `TvProvider`) escolhe o que o app controla. No modo PC tudo vai pelo Bluetooth, mesmo com o Wi-Fi da TV conectado; cada modo tem o seu aparelho salvo (`bluetooth.v1` = TV, `bluetoothPc.v1` = PC).
+
+- Teclas e texto: `src/core/bluetooth/pcKeys.ts`. O texto supõe que o PC usa teclado **ABNT2** (com acentos).
+- A tecla `/ ?` do ABNT2 (0x87) não cabe no descritor atual: `/` sai pelo teclado numérico e `?` por AltGr + W.
+- **Parear** (`PairBluetooth.tsx`): enquanto a tela está aberta (no máximo 2 min) a reconexão a cada 3 s fica pausada, para o PC conseguir ler a ficha SDP do teclado. Fora dela, a reconexão continua igual.
+- Mudou o `HidDescriptor.kt`? O PC guarda a ficha antiga: é preciso parear de novo.

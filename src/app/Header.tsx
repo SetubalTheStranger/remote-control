@@ -15,9 +15,11 @@ import { LinkInfo, useConnectionStatus, useToneColor } from '../features/connect
  */
 export function Header({ onOpenConnection }: { onOpenConnection: () => void }) {
   const t = useTheme();
-  const { sendKey, link } = useTv();
+  const { sendKey, link, device, showNotice } = useTv();
+  const pc = device === 'pc';
+  const power = () => sendKey(KEY.POWER);
   const { wifi, bt, overall } = useConnectionStatus();
-  const busy = !link && (wifi.tone === 'busy' || bt.tone === 'busy');
+  const busy = !link && ((!pc && wifi.tone === 'busy') || bt.tone === 'busy');
   const pulse = useAnimatedValue(1);
 
   // Pisca devagar enquanto conecta.
@@ -41,7 +43,7 @@ export function Header({ onOpenConnection }: { onOpenConnection: () => void }) {
       <Animated.View style={{ flex: 1, opacity: pulse }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${overall.title}. ${overall.sub}. Wi-Fi: ${wifi.short}. Bluetooth: ${bt.short}. Toque para ver a conexão`}
+          accessibilityLabel={`${overall.title}. ${overall.sub}. ${pc ? '' : `Wi-Fi: ${wifi.short}. `}Bluetooth: ${bt.short}. Toque para ver a conexão`}
           onPress={onOpenConnection}
           style={({ pressed }) => ({
             backgroundColor: overall.color,
@@ -81,10 +83,12 @@ export function Header({ onOpenConnection }: { onOpenConnection: () => void }) {
             </View>
             <MaterialCommunityIcons name="chevron-right" size={26} color={t.onColor} />
           </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Chip icon="wifi" label="Wi-Fi" info={wifi} active={link === 'wifi'} />
-            <Chip icon="bluetooth" label="Bluetooth" info={bt} active={link === 'bluetooth'} />
-          </View>
+          {pc ? null : (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Chip icon="wifi" label="Wi-Fi" info={wifi} active={link === 'wifi'} />
+              <Chip icon="bluetooth" label="Bluetooth" info={bt} active={link === 'bluetooth'} />
+            </View>
+          )}
         </Pressable>
       </Animated.View>
       <TvButton
@@ -93,8 +97,10 @@ export function Header({ onOpenConnection }: { onOpenConnection: () => void }) {
         color={t.red}
         icon="power"
         iconSize={30}
-        onPress={() => sendKey(KEY.POWER)}
-        a11y="Desligar a TV"
+        // No PC, só segurando: um toque sem querer poderia desligar o computador.
+        onPress={pc ? () => showNotice('Segure para desligar ou suspender o PC') : power}
+        onLongPress={pc ? power : undefined}
+        a11y={pc ? 'Desligar o PC (segure)' : 'Desligar a TV'}
       />
     </View>
   );

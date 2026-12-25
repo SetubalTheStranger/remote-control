@@ -5,24 +5,31 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTv } from '../state/TvProvider';
 import { useTabBarHidden } from '../ui';
 import { useTheme } from '../theme';
+import { PcScreen } from '../features/pc/PcScreen';
 import { RemoteScreen } from '../features/remote/RemoteScreen';
 import { ChannelsScreen } from '../features/channels/ChannelsScreen';
 import { AppsScreen } from '../features/apps/AppsScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { TextBar } from '../features/keyboard/TextBar';
 import { ConnectionScreen } from '../features/connection/ConnectionScreen';
+import { DeviceSwitch } from './DeviceSwitch';
 import { Header } from './Header';
 import { Intro } from './Intro';
 import { Notice } from './Notice';
 import { Tab, TabBar } from './TabBar';
 
+/** O PC não tem canais nem apps de TV. */
+const PC_TABS: Tab[] = ['remote', 'settings'];
+
 /** Estrutura da tela: topo (status), barra de texto, a aba aberta, aviso flutuante e a barra de abas. */
 export function AppShell() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { keyboard } = useTv();
+  const { keyboard, device } = useTv();
+  const pc = device === 'pc';
   const barHidden = useTabBarHidden();
-  const [tab, setTabState] = useState<Tab>('remote');
+  const [openTab, setTabState] = useState<Tab>('remote');
+  const tab = pc && !PC_TABS.includes(openTab) ? 'remote' : openTab;
   const [visited, setVisited] = useState<Record<Tab, boolean>>({
     remote: true,
     channels: false,
@@ -50,11 +57,12 @@ export function AppShell() {
     <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top }}>
       <StatusBar style={t.dark ? 'light' : 'dark'} />
       <Header onOpenConnection={() => setConnection(true)} />
+      <DeviceSwitch />
       {keyboard.open ? <TextBar key={keyboard.seq} /> : null}
       <View style={{ flex: 1 }}>
         {/* Abas já abertas continuam montadas (só escondidas): trocar de aba fica instantâneo. */}
         <TabPane show={tab === 'remote'} visited={visited.remote}>
-          <RemoteScreen />
+          {pc ? <PcScreen /> : <RemoteScreen />}
         </TabPane>
         <TabPane show={tab === 'channels'} visited={visited.channels}>
           <ChannelsScreen />
@@ -81,7 +89,7 @@ export function AppShell() {
           />
         ) : null}
       </View>
-      {barHidden ? null : <TabBar tab={tab} onChange={setTab} />}
+      {barHidden ? null : <TabBar tab={tab} onChange={setTab} only={pc ? PC_TABS : undefined} />}
       <Notice />
       <ConnectionScreen visible={connection} onClose={() => setConnection(false)} />
       {intro ? <Intro onDone={() => setIntro(false)} /> : null}

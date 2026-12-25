@@ -6,7 +6,7 @@ import { defaultDeviceName } from '../core/tv/identity';
 import { DIR, KEY } from '../core/protocol/keycodes';
 import { usePhoneVolumeKeys } from '../hooks/usePhoneVolumeKeys';
 import { NetProblem, netProblem, useNetwork } from '../hooks/useNetwork';
-import type { Prefs, SavedTv } from '../types';
+import type { Device, Prefs, SavedTv } from '../types';
 import { usePersisted } from './usePersisted';
 import { useNotice } from './tv/useNotice';
 import { KeyboardState, useKeyboardState } from './tv/useKeyboardState';
@@ -20,6 +20,9 @@ export type ConnState = 'disconnected' | 'connecting' | 'connected';
 export type Link = 'wifi' | 'bluetooth' | null;
 
 type Ctx = {
+  /** O que o app controla agora: a TV (Wi-Fi ou Bluetooth) ou o PC (só Bluetooth). */
+  device: Device;
+  setDevice: (d: Device) => void;
   // TVs e conexão
   tvs: SavedTv[];
   activeTv: SavedTv | null;
@@ -85,7 +88,19 @@ export function TvProvider({ children }: { children: React.ReactNode }) {
   const { notice, showNotice, hideNotice } = useNotice();
   const { keyboard, openKeyboard, closeKeyboard, canAutoOpen } = useKeyboardState();
   const apps = useAppTracker();
-  const bt = useBluetooth();
+  const [device, setDeviceState] = usePersisted<Device>('device.v1', 'tv');
+  const deviceRef = useRef(device);
+  useEffect(() => {
+    deviceRef.current = device;
+  }, [device]);
+  const setDevice = useCallback(
+    (d: Device) => {
+      closeKeyboard();
+      setDeviceState(d);
+    },
+    [closeKeyboard, setDeviceState]
+  );
+  const bt = useBluetooth(device);
   const btRef = useRef(bt);
   useEffect(() => {
     btRef.current = bt;
@@ -124,7 +139,7 @@ export function TvProvider({ children }: { children: React.ReactNode }) {
     c.onVolume = setVolume;
     c.onApp = apps.onApp;
     c.onIme = (info: ImeInfo) => {
-      if (canAutoOpen()) openKeyboard(info.value);
+      if (deviceRef.current === 'tv' && canAutoOpen()) openKeyboard(info.value);
     };
     c.onClose = () => {
       if (conn.current !== c) return;
@@ -219,11 +234,12 @@ export function TvProvider({ children }: { children: React.ReactNode }) {
 
   // ---- Comandos: Wi-Fi primeiro; sem ele, Bluetooth ----
   // Sempre automático: Wi-Fi tem prioridade (mais recursos); sem ele, Bluetooth.
-  const link: Link = state === 'connected' ? 'wifi' : bt.connected ? 'bluetooth' : null;
+  // No modo PC, só Bluetooth: o Wi-Fi é da TV (e continua conectado, para a troca ser rápida).
+  const link: Link = device === 'tv' && state === 'connected' ? 'wifi' : bt.connected ? 'bluetooth' : null;
   const canControl = link !== null;
 
   /** Conexão Wi-Fi utilizável agora. */
-  const wifi = useCallback(() => conn.current, []);
+  const wifi = useCallback(() => (deviceRef.current === 'tv' ? conn.current : null), []);
   /** Bluetooth utilizável agora (nulo se desconectado). */
   const blue = useCallback(() => (btRef.current.connected ? btRef.current : null), []);
 
@@ -278,6 +294,8 @@ export function TvProvider({ children }: { children: React.ReactNode }) {
 
   const value: Ctx = useMemo(
     () => ({
+      device,
+      setDevice,
       tvs,
       activeTv,
       state,
@@ -319,6 +337,8 @@ export function TvProvider({ children }: { children: React.ReactNode }) {
       closeKeyboard,
     }),
     [
+      device,
+      setDevice,
       tvs,
       activeTv,
       activeId,

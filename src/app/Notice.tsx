@@ -10,7 +10,7 @@ import { Txt } from '../ui';
 export function Notice() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { notice } = useTv();
+  const { notice, device } = useTv();
   const show = useAnimatedValue(0);
   const [text, setText] = useState<string | null>(null);
 
@@ -50,7 +50,7 @@ export function Notice() {
         elevation: 12,
       }}
     >
-      <MaterialCommunityIcons name="television-classic" size={24} color={t.onColor} />
+      <MaterialCommunityIcons name={device === 'pc' ? 'laptop' : 'television-classic'} size={24} color={t.onColor} />
       <Txt style={{ flex: 1, color: t.onColor, fontSize: 17, fontWeight: '700' }}>{text}</Txt>
     </Animated.View>
   );

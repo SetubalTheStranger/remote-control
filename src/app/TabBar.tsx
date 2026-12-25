@@ -24,13 +24,14 @@ const TABS: { id: Tab; label: string; icon: IconName; iconOn: IconName; color: C
  * Cada aba ocupa a mesma fatia; um destaque arredondado desliza até a aba aberta.
  */
 
-export function TabBar({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }) {
+export function TabBar({ tab, onChange, only }: { tab: Tab; onChange: (t: Tab) => void; only?: Tab[] }) {
+  const tabs = only ? TABS.filter((x) => only.includes(x.id)) : TABS;
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [width, setWidth] = useState(0);
-  const index = TABS.findIndex((x) => x.id === tab);
+  const index = tabs.findIndex((x) => x.id === tab);
   const pad = 6;
-  const slot = (width - pad * 2) / TABS.length;
+  const slot = (width - pad * 2) / tabs.length;
   const x = useAnimatedValue(0);
 
   useEffect(() => {
@@ -77,13 +78,13 @@ export function TabBar({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void
                 left: pad,
                 width: slot,
                 borderRadius: 30,
-                backgroundColor: t[TABS[index].color],
+                backgroundColor: t[tabs[index].color],
                 transform: [{ translateX: x }],
               }}
             />
           ) : null}
 
-          {TABS.map((it) => {
+          {tabs.map((it) => {
             const on = it.id === tab;
             const color = on ? t.onColor : t[it.color];
             return (
