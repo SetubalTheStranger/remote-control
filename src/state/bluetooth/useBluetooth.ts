@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import { TvBluetooth, type BtDevice, type BtStatus } from '../../../modules/tv-bluetooth';
 import { hidForChar, hidForKey, type HidKey } from '../../core/bluetooth/hidKeys';
-import { abnt2ForChar } from '../../core/bluetooth/pcKeys';
 import type { Device } from '../../types';
 import { usePersisted } from '../usePersisted';
 
@@ -30,8 +29,14 @@ export type BluetoothApi = {
   sendKey: (code: number) => boolean;
   /** Envia um código HID direto (atalhos do modo PC). */
   sendHid: (key: HidKey) => boolean;
-  /** Digita um texto. TV: teclado americano, sem acentos. PC: teclado ABNT2, com acentos. */
+  /** Digita um texto como teclado americano (acentos são removidos). */
   sendText: (text: string) => void;
+  /** Segura Ctrl/Alt/Shift até a próxima chamada (0 = solta). */
+  holdModifiers: (mods: number) => void;
+  /** Move o cursor e gira a roda (positivo = para cima). */
+  mouseMove: (dx: number, dy: number, wheel: number) => void;
+  /** Botões do mouse apertados: 1 = esquerdo, 2 = direito (somados). */
+  mouseButtons: (buttons: number) => void;
 };
 
 const NONE: BtSaved = { address: null, name: null };
@@ -207,15 +212,23 @@ export function useBluetooth(device: Device): BluetoothApi {
   const sendText = useCallback(
     (text: string) => {
       for (const ch of text) {
-        if (deviceRef.current === 'pc') abnt2ForChar(ch).forEach(sendHid);
-        else {
-          const k = hidForChar(ch);
-          if (k) sendHid(k);
-        }
+        const k = hidForChar(ch);
+        if (k) sendHid(k);
       }
     },
     [sendHid]
   );
+
+  // Modo PC: modificadores presos e mouse. Sem conexão, não fazem nada.
+  const holdModifiers = useCallback((mods: number) => {
+    if (connectedRef.current) TvBluetooth?.holdModifiers(mods);
+  }, []);
+  const mouseMove = useCallback((dx: number, dy: number, wheel: number) => {
+    if (connectedRef.current) TvBluetooth?.mouseMove(dx, dy, wheel);
+  }, []);
+  const mouseButtons = useCallback((buttons: number) => {
+    if (connectedRef.current) TvBluetooth?.mouseButtons(buttons);
+  }, []);
 
   return useMemo(
     () => ({
@@ -235,7 +248,25 @@ export function useBluetooth(device: Device): BluetoothApi {
       sendKey,
       sendHid,
       sendText,
+      holdModifiers,
+      mouseMove,
+      mouseButtons,
     }),
-    [status, connected, saved, retry, chooseDevice, pairing, startPairing, stopPairing, sendKey, sendHid, sendText]
+    [
+      status,
+      connected,
+      saved,
+      retry,
+      chooseDevice,
+      pairing,
+      startPairing,
+      stopPairing,
+      sendKey,
+      sendHid,
+      sendText,
+      holdModifiers,
+      mouseMove,
+      mouseButtons,
+    ]
   );
 }

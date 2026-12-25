@@ -51,7 +51,12 @@ Sem equivalente (avisa na tela): Ajustes da TV e Apps abertos. Abrir apps por li
 
 O botão **TV | PC** (`device` no `TvProvider`) escolhe o que o app controla. No modo PC tudo vai pelo Bluetooth, mesmo com o Wi-Fi da TV conectado; cada modo tem o seu aparelho salvo (`bluetooth.v1` = TV, `bluetoothPc.v1` = PC).
 
-- Teclas e texto: `src/core/bluetooth/pcKeys.ts`. O texto supõe que o PC usa teclado **ABNT2** (com acentos).
+- Telas: **mouse** (em pé) e **teclado** com o mouse no meio (deitado, `expo-screen-orientation`), em `src/features/pc/`.
+  - `layout.ts`: posição, cor e ação de cada área. Para mudar um botão, é aqui.
+  - `TouchEngine.ts`: lê os toques dedo por dedo. Vale onde o dedo encostou: quem começou no touchpad é mouse até soltar.
+  - `PcBoard.tsx`: um componente só recebe todos os toques (no Android, o React Native entrega todos os dedos ao componente do primeiro dedo, então botões comuns falhariam com dois polegares).
+- Teclas: `src/core/bluetooth/pcKeys.ts`, supondo teclado **ABNT2** no PC.
+- Mouse: relatório HID 3 (botões, X, Y, roda). O Kotlin soma os movimentos e envia no máximo a cada 8 ms.
 - A tecla `/ ?` do ABNT2 (0x87) não cabe no descritor atual: `/` sai pelo teclado numérico e `?` por AltGr + W.
 - **Parear** (`PairBluetooth.tsx`): enquanto a tela está aberta (no máximo 2 min) a reconexão a cada 3 s fica pausada, para o PC conseguir ler a ficha SDP do teclado. Fora dela, a reconexão continua igual.
 - Mudou o `HidDescriptor.kt`? O PC guarda a ficha antiga: é preciso parear de novo.

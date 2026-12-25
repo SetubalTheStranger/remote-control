@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '../../theme';
-import { typeableOnPc } from '../../core/bluetooth/pcKeys';
 import { useTv } from '../../state/TvProvider';
 import { TextField, Txt } from '../../ui';
 import { TvButton } from '../common/TvButton';
@@ -17,12 +16,10 @@ import { sleep } from '../../utils/sleep';
  */
 export function TextBar() {
   const t = useTheme();
-  const { keyboard, closeKeyboard, sendText, sendKey, canControl, link, device } = useTv();
-  const pc = device === 'pc';
+  const { keyboard, closeKeyboard, sendText, sendKey, canControl, link } = useTv();
   // A barra é recriada a cada abertura (key = keyboard.seq): começa com o que já está escrito na TV.
   const [text, setText] = useState(keyboard.initial);
   const sent = useRef(keyboard.initial); // o que a TV já tem no campo (pelo que enviamos)
-  const latest = useRef(keyboard.initial); // o que está no campo agora (o Apagar repete enquanto segura)
   const queue = useRef<Promise<void>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const connected = canControl;
@@ -30,8 +27,7 @@ export function TextBar() {
   useEffect(() => () => timer.current && clearTimeout(timer.current), []);
 
   /** Leva a TV de `sent` até `target`: apaga o que mudou e insere o resto. Em fila, na ordem. */
-  const sync = (value: string) => {
-    const target = pc ? typeableOnPc(value) : value;
+  const sync = (target: string) => {
     queue.current = queue.current.then(async () => {
       const before = sent.current;
       let same = 0;
@@ -50,7 +46,6 @@ export function TextBar() {
   };
 
   const change = (v: string) => {
-    latest.current = v;
     setText(v);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => sync(v), 120);
@@ -78,32 +73,8 @@ export function TextBar() {
     sendKey(KEY.NUMPAD_ENTER);
   };
 
-  /** PC: apaga a última letra do campo; com o campo vazio, manda a tecla Apagar de verdade. */
-  const eraseOne = () => {
-    if (timer.current) clearTimeout(timer.current);
-    if (!latest.current) {
-      queue.current = queue.current.then(() => sendKey(KEY.DEL));
-      return;
-    }
-    latest.current = Array.from(latest.current).slice(0, -1).join('');
-    setText(latest.current);
-    sync(latest.current);
-  };
-
-  /** PC: Enter e continua escrevendo (a linha enviada já não é mais do campo). */
-  const enterPc = async () => {
-    if (timer.current) clearTimeout(timer.current);
-    const line = latest.current;
-    latest.current = '';
-    setText('');
-    await sync(line);
-    sent.current = '';
-    sendKey(KEY.ENTER);
-  };
-
   const clearAll = () => {
     if (timer.current) clearTimeout(timer.current);
-    latest.current = '';
     setText('');
     sync('');
   };
@@ -134,19 +105,13 @@ export function TextBar() {
           <MaterialCommunityIcons name="keyboard-outline" size={24} color={t.onColor} />
         </View>
         <View style={{ flex: 1 }}>
-          <Txt style={{ color: t.onColor, fontSize: 20, fontWeight: '800' }}>
-            {pc ? 'Escrevendo no PC' : 'Escrevendo na TV'}
-          </Txt>
+          <Txt style={{ color: t.onColor, fontSize: 20, fontWeight: '800' }}>Escrevendo na TV</Txt>
           <Txt style={{ color: t.onColor, fontSize: 14, opacity: 0.9 }}>
             {!connected
-              ? pc
-                ? 'PC desconectado'
-                : 'TV desconectada'
-              : pc
-                ? 'Com ç e acentos (teclado ABNT2)'
-                : link === 'bluetooth'
-                  ? 'Pelo Bluetooth: acentos saem sem acento'
-                  : 'O que você digitar aparece na TV'}
+              ? 'TV desconectada'
+              : link === 'bluetooth'
+                ? 'Pelo Bluetooth: acentos saem sem acento'
+                : 'O que você digitar aparece na TV'}
           </Txt>
         </View>
         <Pressable
@@ -177,56 +142,22 @@ export function TextBar() {
         autoCapitalize="none"
         // Sem correção automática: o teclado do celular não fica "trocando" palavras, o que bagunçaria a TV.
         autoComplete="off"
-        returnKeyType={pc ? 'send' : 'search'}
-        onSubmitEditing={pc ? enterPc : enter}
+        returnKeyType="search"
+        onSubmitEditing={enter}
         blurOnSubmit={false}
         style={{ borderRadius: 16, borderWidth: 0, fontSize: 20 }}
       />
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        {pc ? (
-          <>
-            <TvButton
-              flex={1}
-              height={52}
-              color={t.orange}
-              icon="backspace-outline"
-              label="Apagar"
-              fontSize={16}
-              repeat
-              onPress={eraseOne}
-            />
-            <TvButton
-              flex={1}
-              height={52}
-              color={t.green}
-              icon="keyboard-return"
-              label="Enter"
-              fontSize={16}
-              onPress={enterPc}
-            />
-          </>
-        ) : (
-          <>
-            <TvButton
-              flex={1}
-              height={52}
-              color={t.red}
-              icon="eraser"
-              label="Apagar tudo"
-              fontSize={16}
-              onPress={clearAll}
-            />
-            <TvButton
-              flex={1}
-              height={52}
-              color={t.green}
-              icon="magnify"
-              label="Buscar"
-              fontSize={16}
-              onPress={enter}
-            />
-          </>
-        )}
+        <TvButton
+          flex={1}
+          height={52}
+          color={t.red}
+          icon="eraser"
+          label="Apagar tudo"
+          fontSize={16}
+          onPress={clearAll}
+        />
+        <TvButton flex={1} height={52} color={t.green} icon="magnify" label="Buscar" fontSize={16} onPress={enter} />
       </View>
     </View>
   );

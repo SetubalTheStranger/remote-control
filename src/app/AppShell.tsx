@@ -1,11 +1,11 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { BackHandler, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTv } from '../state/TvProvider';
 import { useTabBarHidden } from '../ui';
 import { useTheme } from '../theme';
-import { PcScreen } from '../features/pc/PcScreen';
+import { PcKeyboardScreen, PcMouseScreen } from '../features/pc/PcScreen';
 import { RemoteScreen } from '../features/remote/RemoteScreen';
 import { ChannelsScreen } from '../features/channels/ChannelsScreen';
 import { AppsScreen } from '../features/apps/AppsScreen';
@@ -18,9 +18,6 @@ import { Intro } from './Intro';
 import { Notice } from './Notice';
 import { Tab, TabBar } from './TabBar';
 
-/** O PC não tem canais nem apps de TV. */
-const PC_TABS: Tab[] = ['remote', 'settings'];
-
 /** Estrutura da tela: topo (status), barra de texto, a aba aberta, aviso flutuante e a barra de abas. */
 export function AppShell() {
   const t = useTheme();
@@ -29,7 +26,10 @@ export function AppShell() {
   const pc = device === 'pc';
   const barHidden = useTabBarHidden();
   const [openTab, setTabState] = useState<Tab>('remote');
-  const tab = pc && !PC_TABS.includes(openTab) ? 'remote' : openTab;
+  // O modo PC é uma tela só (mouse ou teclado), sem abas.
+  const tab = pc ? 'remote' : openTab;
+  const [pcKeyboard, setPcKeyboard] = useState(false);
+  const showMouse = useCallback(() => setPcKeyboard(false), []);
   const [visited, setVisited] = useState<Record<Tab, boolean>>({
     remote: true,
     channels: false,
@@ -53,6 +53,14 @@ export function AppShell() {
     return () => sub.remove();
   }, [tab]);
 
+  if (pc && pcKeyboard)
+    return (
+      <View style={{ flex: 1, backgroundColor: t.bg }}>
+        <PcKeyboardScreen onMouse={showMouse} />
+        <Notice />
+      </View>
+    );
+
   return (
     <View style={{ flex: 1, backgroundColor: t.bg, paddingTop: insets.top }}>
       <StatusBar style={t.dark ? 'light' : 'dark'} />
@@ -62,7 +70,7 @@ export function AppShell() {
       <View style={{ flex: 1 }}>
         {/* Abas já abertas continuam montadas (só escondidas): trocar de aba fica instantâneo. */}
         <TabPane show={tab === 'remote'} visited={visited.remote}>
-          {pc ? <PcScreen /> : <RemoteScreen />}
+          {pc ? <PcMouseScreen onKeyboard={() => setPcKeyboard(true)} /> : <RemoteScreen />}
         </TabPane>
         <TabPane show={tab === 'channels'} visited={visited.channels}>
           <ChannelsScreen />
@@ -89,7 +97,7 @@ export function AppShell() {
           />
         ) : null}
       </View>
-      {barHidden ? null : <TabBar tab={tab} onChange={setTab} only={pc ? PC_TABS : undefined} />}
+      {barHidden || pc ? null : <TabBar tab={tab} onChange={setTab} />}
       <Notice />
       <ConnectionScreen visible={connection} onClose={() => setConnection(false)} />
       {intro ? <Intro onDone={() => setIntro(false)} /> : null}

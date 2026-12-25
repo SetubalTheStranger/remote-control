@@ -48,6 +48,12 @@ class TvBluetoothModule : Module() {
 
     Function("consumer") { usage: Int -> ctl().consumer(usage) }
 
+    Function("holdModifiers") { modifiers: Int -> ctl().holdModifiers(modifiers) }
+
+    Function("mouseMove") { dx: Int, dy: Int, wheel: Int -> ctl().mouseMove(dx, dy, wheel) }
+
+    Function("mouseButtons") { buttons: Int -> ctl().mouseButtons(buttons) }
+
     /** Abre a tela de Bluetooth do celular (para parear com a TV). */
     Function("openBluetoothSettings") {
       val intent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

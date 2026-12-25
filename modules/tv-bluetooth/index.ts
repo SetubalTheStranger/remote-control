@@ -31,6 +31,12 @@ declare class TvBluetoothNative extends NativeModule<Events> {
   keyboard(modifiers: number, usage: number): boolean;
   /** Tecla de mídia/controle (página HID 0x0C). */
   consumer(usage: number): boolean;
+  /** Segura modificadores até a próxima chamada (0 = solta todos). */
+  holdModifiers(modifiers: number): boolean;
+  /** Move o cursor e gira a roda (positivo = para cima). Só números inteiros. */
+  mouseMove(dx: number, dy: number, wheel: number): boolean;
+  /** Botões do mouse apertados agora: 1 = esquerdo, 2 = direito, 4 = meio (somados). */
+  mouseButtons(buttons: number): boolean;
   openBluetoothSettings(): boolean;
   makeDiscoverable(): boolean;
 }

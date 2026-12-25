@@ -34,12 +34,25 @@ class HidController(
     (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
   private val main = Handler(Looper.getMainLooper())
   private val executor: ExecutorService = Executors.newSingleThreadExecutor()
+  /** Fila só do mouse: as teclas esperam entre apertar e soltar, e isso travaria o cursor. */
+  private val mouseExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
   @Volatile private var hid: BluetoothHidDevice? = null
   @Volatile private var registered = false
   @Volatile private var host: BluetoothDevice? = null
   @Volatile private var wantedAddress: String? = null
   @Volatile private var status = "off"
+
+  /** Modificadores presos (Ctrl, Alt, Shift): entram em toda tecla até serem soltos. */
+  @Volatile private var heldModifiers = 0
+  @Volatile private var mouseButtons = 0
+
+  // Movimento ainda não enviado. Os toques chegam mais rápido que o Bluetooth: soma em vez de enfileirar.
+  private val moveLock = Any()
+  private var pendingX = 0
+  private var pendingY = 0
+  private var pendingWheel = 0
+  private var moveScheduled = false
 
   /**
    * Número da "sessão" atual. Cada start/stop cria uma nova; avisos atrasados de uma sessão antiga
@@ -165,12 +178,96 @@ class HidController(
   fun keyboard(modifiers: Int, usage: Int): Boolean {
     if (host == null) return false
     executor.execute {
-      send(HidDescriptor.KEYBOARD_ID, byteArrayOf(modifiers.toByte(), 0, usage.toByte(), 0, 0, 0, 0, 0))
+      send(HidDescriptor.KEYBOARD_ID, byteArrayOf((modifiers or heldModifiers).toByte(), 0, usage.toByte(), 0, 0, 0, 0, 0))
       Thread.sleep(PRESS_MS)
-      send(HidDescriptor.KEYBOARD_ID, ByteArray(HidDescriptor.KEYBOARD_SIZE))
+      sendIdleKeyboard()
       Thread.sleep(GAP_MS)
     }
     return true
+  }
+
+  /** Segura estes modificadores até a próxima chamada (0 = solta todos). */
+  fun holdModifiers(modifiers: Int): Boolean {
+    if (host == null) return false
+    executor.execute {
+      heldModifiers = modifiers
+      sendIdleKeyboard()
+      Thread.sleep(GAP_MS)
+    }
+    return true
+  }
+
+  /** Nenhuma tecla apertada, só os modificadores presos. */
+  private fun sendIdleKeyboard() {
+    val report = ByteArray(HidDescriptor.KEYBOARD_SIZE)
+    report[0] = heldModifiers.toByte()
+    send(HidDescriptor.KEYBOARD_ID, report)
+  }
+
+  // ---------- Mouse ----------
+
+  /** Move o cursor e/ou gira a roda (positivo = para cima). */
+  fun mouseMove(dx: Int, dy: Int, wheel: Int): Boolean {
+    if (host == null) return false
+    synchronized(moveLock) {
+      pendingX += dx
+      pendingY += dy
+      pendingWheel += wheel
+      if (moveScheduled) return true
+      moveScheduled = true
+    }
+    mouseExecutor.execute { flushMove() }
+    return true
+  }
+
+  /** Botões apertados agora: 1 = esquerdo, 2 = direito, 4 = meio (somados; 0 = nenhum). */
+  fun mouseButtons(buttons: Int): Boolean {
+    if (host == null) return false
+    mouseExecutor.execute {
+      flushMove() // o clique vale onde o cursor já chegou
+      mouseButtons = buttons
+      sendMouse(0, 0, 0)
+      Thread.sleep(CLICK_MS)
+    }
+    return true
+  }
+
+  /** Envia tudo que acumulou, em pedaços que cabem no relatório (-127 a 127). */
+  private fun flushMove() {
+    while (true) {
+      val x: Int
+      val y: Int
+      val w: Int
+      synchronized(moveLock) {
+        x = pendingX.coerceIn(-127, 127)
+        y = pendingY.coerceIn(-127, 127)
+        w = pendingWheel.coerceIn(-127, 127)
+        pendingX -= x
+        pendingY -= y
+        pendingWheel -= w
+        if (x == 0 && y == 0 && w == 0) {
+          moveScheduled = false
+          return
+        }
+      }
+      sendMouse(x, y, w)
+      Thread.sleep(MOVE_MS)
+    }
+  }
+
+  private fun sendMouse(x: Int, y: Int, wheel: Int) {
+    send(HidDescriptor.MOUSE_ID, byteArrayOf(mouseButtons.toByte(), x.toByte(), y.toByte(), wheel.toByte()))
+  }
+
+  /** Conexão nova ou perdida: nada pode ficar preso (um Ctrl preso atrapalharia tudo). */
+  private fun resetInput() {
+    heldModifiers = 0
+    mouseButtons = 0
+    synchronized(moveLock) {
+      pendingX = 0
+      pendingY = 0
+      pendingWheel = 0
+    }
   }
 
   /** Tecla de mídia/controle (página HID 0x0C), ex.: 0x223 = Início. */
@@ -198,7 +295,7 @@ class HidController(
       SDP_NAME,
       SDP_DESCRIPTION,
       SDP_PROVIDER,
-      BluetoothHidDevice.SUBCLASS1_KEYBOARD,
+      BluetoothHidDevice.SUBCLASS1_COMBO,
       HidDescriptor.BYTES,
     )
     if (!h.registerApp(sdp, null, null, executor, callbackFor(my))) emit("unsupported", null)
@@ -249,6 +346,7 @@ class HidController(
 
       override fun onConnectionStateChanged(device: BluetoothDevice?, state: Int) {
         if (my != session) return
+        if (host == null || host?.address == device?.address) resetInput()
         when (state) {
           BluetoothProfile.STATE_CONNECTED -> {
             host = device
@@ -264,7 +362,11 @@ class HidController(
       }
 
       override fun onGetReport(device: BluetoothDevice?, type: Byte, id: Byte, bufferSize: Int) {
-        val size = if (id == HidDescriptor.CONSUMER_ID) HidDescriptor.CONSUMER_SIZE else HidDescriptor.KEYBOARD_SIZE
+        val size = when (id) {
+          HidDescriptor.CONSUMER_ID -> HidDescriptor.CONSUMER_SIZE
+          HidDescriptor.MOUSE_ID -> HidDescriptor.MOUSE_SIZE
+          else -> HidDescriptor.KEYBOARD_SIZE
+        }
         hid?.replyReport(device, type, id, ByteArray(size))
       }
     }
@@ -275,5 +377,7 @@ class HidController(
     private const val SDP_PROVIDER = "Tevê"
     private const val PRESS_MS = 40L
     private const val GAP_MS = 15L
+    private const val CLICK_MS = 15L
+    private const val MOVE_MS = 8L
   }
 }

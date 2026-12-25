@@ -15,9 +15,8 @@ import { LinkInfo, useConnectionStatus, useToneColor } from '../features/connect
  */
 export function Header({ onOpenConnection }: { onOpenConnection: () => void }) {
   const t = useTheme();
-  const { sendKey, link, device, showNotice } = useTv();
+  const { sendKey, link, device } = useTv();
   const pc = device === 'pc';
-  const power = () => sendKey(KEY.POWER);
   const { wifi, bt, overall } = useConnectionStatus();
   const busy = !link && ((!pc && wifi.tone === 'busy') || bt.tone === 'busy');
   const pulse = useAnimatedValue(1);
@@ -91,17 +90,17 @@ export function Header({ onOpenConnection }: { onOpenConnection: () => void }) {
           )}
         </Pressable>
       </Animated.View>
-      <TvButton
-        width={64}
-        stretch
-        color={t.red}
-        icon="power"
-        iconSize={30}
-        // No PC, só segurando: um toque sem querer poderia desligar o computador.
-        onPress={pc ? () => showNotice('Segure para desligar ou suspender o PC') : power}
-        onLongPress={pc ? power : undefined}
-        a11y={pc ? 'Desligar o PC (segure)' : 'Desligar a TV'}
-      />
+      {pc ? null : (
+        <TvButton
+          width={64}
+          stretch
+          color={t.red}
+          icon="power"
+          iconSize={30}
+          onPress={() => sendKey(KEY.POWER)}
+          a11y="Desligar a TV"
+        />
+      )}
     </View>
   );
 }
